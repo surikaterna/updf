@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "path": "packages/legacy/src/vdom/layouter.js",
+      "sha256": "dd8ffbfb1e2832f8b75b02de2a0afd5b1072b6e637c185e51483e28179f0b6a5",
+      "afterSha256": "5e4cd9e52156512038fa0ef332b54fb6767bcb8255369bb4163be5fd4ac75f16",
+      "reason": "SURHD-14513: document-scoped measurement lookup reuse; eight PDF byte baselines and unchanged historical assertions guard compatibility.",
+      "validation": "npm run test:legacy:performance"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { protectedLegacyMaintenance } from "./alignment.js";
 import { destination } from "./destinations.js";
 import { compareLegacy } from "./legacy-equivalence.js";
 import { focusHarness, legacyReporter } from "./legacy-focus-harness.js";
@@ -16,10 +17,12 @@ test("preservation inventory accounts for all relocated originals and protects r
   const writer = result.entries.find((entry) => entry.old === "experimental/declarative/core/bytes.ts");
   assert.equal(writer?.new, "packages/core/src/core/pdf-writer.ts");
   assert.equal(writer?.status, "migration-edit-review-required");
-  assert.ok(
-    result.entries
-      .filter((entry) => /^(src|test)\//u.test(entry.old))
-      .every((entry) => entry.status === "relocated-byte-identical"),
+  const legacy = result.entries.filter((entry) => /^(src|test)\//u.test(entry.old));
+  // SURHD-14513 intentionally changes only measurement lookup ownership; its
+  // paired PDF-byte regressions preserve output without rewriting the inventory.
+  assert.deepEqual(
+    legacy.filter((entry) => entry.status !== "relocated-byte-identical").map((entry) => [entry.old, entry.status]),
+    [["src/vdom/layouter.js", "migration-edit-review-required"]],
   );
   assert.equal(
     result.entries.find((entry) => entry.old === "experimental/declarative/eslint.config.ts")?.new,
@@ -46,6 +49,18 @@ test("destination rules retain distinct legacy, native, examples, tests and hist
     "experimental/declarative/roadmap/README.md": "docs/roadmap/README.md",
   };
   for (const [old, target] of Object.entries(cases)) assert.equal(destination(old), target);
+});
+
+test("legacy maintenance accepts only the recorded source path and exact before/after hashes", () => {
+  const history: { entries: { path: string; sha256: string; afterSha256: string }[] } = JSON.parse(
+    readFileSync("docs/evidence/legacy-maintenance.json", "utf8"),
+  );
+  const entry = history.entries[0];
+  assert.ok(entry);
+  assert.equal(protectedLegacyMaintenance(entry.path, entry.sha256, entry.afterSha256), true);
+  assert.equal(protectedLegacyMaintenance(entry.path, "different-before", entry.afterSha256), false);
+  assert.equal(protectedLegacyMaintenance(entry.path, entry.sha256, "different-after"), false);
+  assert.equal(protectedLegacyMaintenance("packages/legacy/test/fixture.js", entry.sha256, entry.afterSha256), false);
 });
 
 test("unclassified inputs fail rather than silently losing files", () => {

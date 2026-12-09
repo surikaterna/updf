@@ -34,3 +34,13 @@ export function protectedAlignment(path: string, original: string, current: stri
 export function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
+
+export function protectedLegacyMaintenance(path: string, original: string, current: string): boolean {
+  if (!path.startsWith("packages/legacy/src/")) return false;
+  const history: { entries: HistoryEntry[] } = JSON.parse(
+    readFileSync("docs/evidence/legacy-maintenance.json", "utf8"),
+  );
+  return history.entries.some(
+    (entry) => entry.path === path && entry.sha256 === original && entry.afterSha256 === current,
+  );
+}

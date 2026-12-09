@@ -1,4 +1,5 @@
 import text from '../content/text';
+import createTextMeasurer from '../font/createTextMeasurer';
 
 const isText = (obj) => typeof obj === 'string' || (obj.type && obj.type === 'text');
 
@@ -124,10 +125,10 @@ function styler(vdom, context) {
   return vdom;
 }
 
-function layoutText(width, currentX, txt, font, fontSize) {
+function layoutText(width, currentX, txt, font, fontSize, measure) {
 
   const result = [''];
-  const spaceSize = font.width(' ', fontSize);
+  const spaceSize = measure(font, ' ', fontSize);
 
   let ocx = 0;
   let cx = currentX;
@@ -139,7 +140,7 @@ function layoutText(width, currentX, txt, font, fontSize) {
 
   lines.forEach(line => {
     line.forEach(word => {
-      const wordsize = font.width(word, fontSize);
+      const wordsize = measure(font, word, fontSize);
 
       if (!cx || ((cx + wordsize + spaceSize) < width)) {
         cx += wordsize + spaceSize;
@@ -147,7 +148,7 @@ function layoutText(width, currentX, txt, font, fontSize) {
       } else {
         // new line
         cx = wordsize;
-        const extraSpace = font.width(' - ', fontSize);
+        const extraSpace = measure(font, ' - ', fontSize);
 
         // Split word if it is still to long for new line
         if ((cx + extraSpace) > width) {
@@ -169,7 +170,7 @@ function layoutText(width, currentX, txt, font, fontSize) {
           }
 
           subStrings.forEach((subString, index) => {
-            cx = font.width(subString, fontSize) + extraSpace;
+            cx = measure(font, subString, fontSize) + extraSpace;
             cy += fontSize;
             let str = ' ' + subString;
             if (index !== subStrings.length - 1) {
@@ -199,17 +200,17 @@ function position(props, context) {
   return pos;
 }
 
-function fitText(vdom, maxWidth, context, cx = 0, cy = 0) {
+function fitText(vdom, maxWidth, context, measure, cx = 0, cy = 0) {
   const result = [];
-  const layout = layoutText(maxWidth, cx, vdom.props.str, context.font, context.fontSize);
+  const layout = layoutText(maxWidth, cx, vdom.props.str, context.font, context.fontSize, measure);
 
   layout.lines.forEach((line, index) => {
     let x = (index === 0) ? cx : 0;
     if (context.textAlign) {
       if (context.textAlign === 'right') {
-        x += maxWidth - context.font.width(line, context.fontSize);
+        x += maxWidth - measure(context.font, line, context.fontSize);
       } else if (context.textAlign === 'center') {
-        x += (maxWidth / 2 - context.font.width(line, context.fontSize) / 2);
+        x += (maxWidth / 2 - measure(context.font, line, context.fontSize) / 2);
       }
     }
     const y = cy + ((index) * context.fontSize * context.lineHeight);
@@ -220,7 +221,9 @@ function fitText(vdom, maxWidth, context, cx = 0, cy = 0) {
         left: x,
         top: y + context.lineHeight,
         height: context.fontSize * context.lineHeight,
-        width: context.font.width(line) * context.fontSize
+        // Reuse the BaseFont unit width already measured for alignment, while
+        // preserving the legacy multiply order and custom-font semantics.
+        width: measure(context.font, line) * context.fontSize
       }
     });
     txt.context = Object.assign({}, context);
@@ -240,6 +243,10 @@ function fitText(vdom, maxWidth, context, cx = 0, cy = 0) {
  *  and set them explicitly for easier render
  */
 export default function layouter(vdom, context) {
+  return layoutNode(vdom, context, createTextMeasurer());
+}
+
+function layoutNode(vdom, context, measure) {
   styler(vdom, context);
   vdom.context = context;
   let x = 0;
@@ -262,7 +269,7 @@ export default function layouter(vdom, context) {
         if (isText(ch)) {
           lineHeight = 0;
           //console.log(fitText(ch, maxWidth, context, x, y));
-          const fittedText = fitText(ch, maxWidth, context, x, y);
+          const fittedText = fitText(ch, maxWidth, context, measure, x, y);
           vdom.children.splice(chIndex, 1, ...fittedText);
           // skip already layed out children
           chIndex += fittedText.length - 1;
@@ -288,7 +295,7 @@ export default function layouter(vdom, context) {
                       ctx.ay += lineHeight;
                     }
           */
-          layouter(ch, ctx);
+          layoutNode(ch, ctx, measure);
           //context.pop();
           //console.log('CHILD', ch.context.width, ch.context.height, nodeHeight);
 

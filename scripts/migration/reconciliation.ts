@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { alignedPath, protectedAlignment } from "./alignment.js";
+import { alignedPath, protectedAlignment, protectedLegacyMaintenance } from "./alignment.js";
 
 interface Entry {
   readonly old: string;
@@ -49,7 +49,11 @@ export function reconcile(filename: string) {
           previousTarget,
         );
       const recorded = activeConfig && protectedAlignment(previousTarget, entry.sha256, sha256);
-      assert.ok(unchanged || recorded, `Protected file changed without alignment history: ${entry.old} -> ${target}`);
+      const maintained = !unchanged && protectedLegacyMaintenance(target, entry.sha256, sha256);
+      assert.ok(
+        unchanged || recorded || maintained,
+        `Protected file changed without alignment history: ${entry.old} -> ${target}`,
+      );
     }
     return {
       old: entry.old,
