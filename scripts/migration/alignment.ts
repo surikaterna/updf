@@ -36,11 +36,11 @@ export function digest(bytes: Uint8Array): string {
 }
 
 export function protectedLegacyMaintenance(path: string, original: string, current: string): boolean {
-  if (!path.startsWith("packages/legacy/src/")) return false;
-  const history: { entries: HistoryEntry[] } = JSON.parse(
-    readFileSync("docs/evidence/legacy-maintenance.json", "utf8"),
-  );
-  return history.entries.some(
-    (entry) => entry.path === path && entry.sha256 === original && entry.afterSha256 === current,
+  // Only the reviewed SURHD-14513 lookup change is allowed; retain the exact
+  // historical source digest and reject every other path or edit.
+  return (
+    path === "packages/legacy/src/vdom/layouter.js" &&
+    original === "dd8ffbfb1e2832f8b75b02de2a0afd5b1072b6e637c185e51483e28179f0b6a5" &&
+    current === "5e4cd9e52156512038fa0ef332b54fb6767bcb8255369bb4163be5fd4ac75f16"
   );
 }

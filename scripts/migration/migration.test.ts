@@ -52,15 +52,14 @@ test("destination rules retain distinct legacy, native, examples, tests and hist
 });
 
 test("legacy maintenance accepts only the recorded source path and exact before/after hashes", () => {
-  const history: { entries: { path: string; sha256: string; afterSha256: string }[] } = JSON.parse(
-    readFileSync("docs/evidence/legacy-maintenance.json", "utf8"),
-  );
-  const entry = history.entries[0];
-  assert.ok(entry);
-  assert.equal(protectedLegacyMaintenance(entry.path, entry.sha256, entry.afterSha256), true);
-  assert.equal(protectedLegacyMaintenance(entry.path, "different-before", entry.afterSha256), false);
-  assert.equal(protectedLegacyMaintenance(entry.path, entry.sha256, "different-after"), false);
-  assert.equal(protectedLegacyMaintenance("packages/legacy/test/fixture.js", entry.sha256, entry.afterSha256), false);
+  const path = "packages/legacy/src/vdom/layouter.js";
+  const before = "dd8ffbfb1e2832f8b75b02de2a0afd5b1072b6e637c185e51483e28179f0b6a5";
+  const after = "5e4cd9e52156512038fa0ef332b54fb6767bcb8255369bb4163be5fd4ac75f16";
+  assert.equal(protectedLegacyMaintenance(path, before, after), true);
+  assert.equal(protectedLegacyMaintenance(path, "different-before", after), false);
+  assert.equal(protectedLegacyMaintenance(path, before, "different-after"), false);
+  assert.equal(protectedLegacyMaintenance("packages/legacy/test/fixture.js", before, after), false);
+  assert.equal(protectedLegacyMaintenance("packages/legacy/src/font/BaseFont.js", before, after), false);
 });
 
 test("unclassified inputs fail rather than silently losing files", () => {
