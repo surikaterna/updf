@@ -10,13 +10,19 @@ import { effectiveStyle, validateInput, validateStyle } from "./validate.js";
 export interface TextServiceOptions extends TextMeasurerOptions {
   readonly defaultFont?: string;
 }
+const serviceFonts = new WeakMap<TextService, ReturnType<typeof measurementClosure>["fonts"]>();
+
+export function stockServiceFonts(service: TextService | undefined, path: string) {
+  return (service && serviceFonts.get(service)) ?? fail("FONT_RESOURCE", path, "Expected a stock text service");
+}
+
 export function createTextService(options: TextServiceOptions): TextService {
   validateDataObject(options, ["runtime", "defaultFont"], "/text");
   const defaultFont = ownDataValue(options, "defaultFont", "/text/defaultFont");
   if (Object.hasOwn(options, "defaultFont") && typeof defaultFont !== "string")
     fail("TYPE", "/text/defaultFont", "Expected font id");
   const { fonts, measure } = measurementClosure(ownDataValue(options, "runtime", "/text/runtime"), defaultFont);
-  return Object.freeze({
+  const service = Object.freeze({
     measure,
     validate(input, context, path) {
       validateInput(input, fonts(context), context.budget, path);
@@ -36,4 +42,6 @@ export function createTextService(options: TextServiceOptions): TextService {
     },
     lineBox: (style, height, context, path) => participant(style, height, fonts(context), path),
   } satisfies TextService);
+  serviceFonts.set(service, fonts);
+  return service;
 }

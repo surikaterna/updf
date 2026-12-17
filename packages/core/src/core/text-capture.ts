@@ -12,7 +12,7 @@ export function captureTextCallback(
   if (typeof callback !== "function") fail("FONT_RESOURCE", `${path}/${key}`, "Missing text service capability");
   return (...args: unknown[]) => {
     const path = args.at(-1) as string;
-    const result = ownTextOutput(callback.apply(value, args), path);
+    const result = ownTextOutput(Reflect.apply(callback, value, args), path);
     validate(result, path);
     return result;
   };

@@ -20,6 +20,8 @@ import { badge, badgeAdapter } from "../../../apps/showcase/src/inline-badge.js"
 import { fixtureFont } from "../../../tests/fixtures/fonts/font-fixture.js";
 import { createLayoutOperation, layout, measure, render } from "../../../tests/fixtures/text-options.js";
 import { OutputBudget } from "../dist/cjs/budget.js";
+import { authorParagraph, normalizeBlocks } from "../dist/cjs/content-normalize.js";
+import { measureParagraph } from "../dist/cjs/content-paragraph.js";
 import { contentProducer } from "../dist/cjs/content-producer.js";
 import { closeParagraphFragments, paragraphFragments } from "../dist/cjs/paragraph-fragments.js";
 
@@ -90,20 +92,21 @@ test("#43 highlights use measured advances, raw inherited participant heights, n
 test("#43 generated highlight counts reject before output allocation and are charged during measurement", () => {
   const content = paragraph({ children: span({ style: { backgroundColor: yellow }, children: "A" }) });
   assert.throws(() => measure(content, { width: 100 }, { limits: { pathCommands: 4 } }), DocumentError);
-  const measured = measure(paragraph({ children: "A" }), { width: 100 });
   const operation = createLayoutOperation({ limits: { pathCommands: 4 } });
+  const block = normalizeBlocks(content, operation, "/highlight")[0]!;
+  const measured = measureParagraph(authorParagraph(block)!, 100, operation, undefined, "/highlight");
   let allocated = false;
   const lifetime = { active: true };
   const producer = contentProducer(
     {
-      lines: measured.lines,
-      height: measured.size.height,
-      backgroundCount: () => 1,
-      emissionCounts: () => ({ nodes: 2, text: 1, commands: 0, work: 0 }),
-      paintLine: () => {
-        allocated = true;
-        return [];
-      },
+      ...measured,
+      lines: measured.lines.map((line) => ({
+        ...line,
+        get measured() {
+          allocated = true;
+          return line.measured;
+        },
+      })),
     },
     100,
     false,

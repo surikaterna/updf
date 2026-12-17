@@ -78,10 +78,10 @@ test("native one-run labels retain canonical rich baselines and empty semantics"
   );
 });
 
-test("text service captures exactly seven own callbacks and rejects removed extras", () => {
+test("text service captures seven callbacks separately from the validated identity", () => {
   const keys = ["measure", "validate", "rich", "inline", "validateStyle", "resolveStyle", "lineBox"];
   assert.deepEqual(Object.keys(service), keys);
-  for (const key of ["fixed", "fixedInk"]) {
+  for (const key of ["fixed", "fixedInk", "openInline"]) {
     assert.throws(
       () => operation({ ...options, text: { ...service, [key]: () => {} } }),
       diagnostic("KEY", `/options/text/${key}`),
@@ -92,6 +92,8 @@ test("text service captures exactly seven own callbacks and rejects removed extr
   assert.throws(() => operation({ ...options, text: inherited }), diagnostic("TYPE", "/options/text"));
   const mutable = { ...service };
   const owned = operation({ ...options, text: mutable });
+  assert.equal(owned.fonts.identity, mutable);
+  assert.notEqual(owned.fonts.service, mutable);
   mutable.rich = () => {
     throw new Error("changed after capture");
   };

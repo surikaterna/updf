@@ -51,10 +51,13 @@ test("prepared native paragraph counts match final emission and fit trials never
   const producer = contentProducer(
     {
       ...measured,
-      paintLine: (...args) => {
-        paints++;
-        return measured.paintLine(...args);
-      },
+      lines: measured.lines.map((line) => ({
+        ...line,
+        get measured() {
+          paints++;
+          return line.measured;
+        },
+      })),
     },
     80,
     false,
@@ -65,10 +68,10 @@ test("prepared native paragraph counts match final emission and fit trials never
   producer.fragment({ ...request, budget: new OutputBudget(operation.policy) });
   assert.equal(paints, 0);
   const actual = paintPrepared(selected, new OutputBudget(operation.policy));
-  assert.equal(paints, 2);
+  assert.equal(paints, 1);
   const budget = new OutputBudget(operation.policy);
   budget.charge(actual, "/body");
-  assert.deepEqual(budget.totals(), measured.emissionCounts(0));
+  assert.deepEqual(budget.totals(), measured.lines[0]!.emission);
   closeParagraphFragments(lifetime);
   operation.close();
 });

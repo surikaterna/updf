@@ -9,7 +9,7 @@ import {
 } from "@updf/core/internal";
 import { createDrawingLayoutOperation } from "@updf/core/internal-drawing";
 import type { LowerOptions, VDOMChild } from "@updf/core/vdom";
-import { compile } from "./block-compiler.js";
+import { compile, type CompilerScope } from "./block-compiler.js";
 import { OutputBudget } from "./budget.js";
 import { checkRole, convertBlocks, normalizeBlocks } from "./content-normalize.js";
 import { finalizeDecorations } from "./deferred-decoration.js";
@@ -27,6 +27,14 @@ import { documentProps as validateDataObject } from "./document-props.js";
 import type { DocumentContentData, DocumentProps, FlowProps, PageProps } from "./document-types.js";
 import type { Extensions } from "./extension-types.js";
 import { validateExtensions } from "./extensions.js";
+import {
+  type CompiledFlow,
+  floatIdentity,
+  installedTextFlow,
+  isFloat,
+  type OpenInline,
+  type TextFlowInstallation,
+} from "./flow-installation.js";
 import { type PageInfo, pageBinding } from "./page-context.js";
 import { orientedSize } from "./page-size.js";
 import { type PaginationSession, paginate } from "./paginator.js";
@@ -59,6 +67,11 @@ interface Session extends PaginationSession {
   readonly planned: PlannedPage[];
   readonly placements: FlowPlacement[];
   readonly lifetime: { active: boolean };
+  readonly textFlow: ActiveTextFlow | undefined;
+}
+interface ActiveTextFlow {
+  readonly compile: ReturnType<typeof installedTextFlow>;
+  readonly openInline: OpenInline;
 }
 /**
  * Paginate exactly one layout Document containing ordered Page/Flow sections.
@@ -68,16 +81,26 @@ interface Session extends PaginationSession {
  * Throws core errors for invalid hierarchy, geometry, bounds or exhausted limits;
  * atomic content that cannot fit a fresh body fails LAYOUT_OVERSIZED.
  */
-export function layout(content: DocumentContentData | VDOMChild, options?: LowerOptions): DocumentLayoutResult;
-export function layout(content: unknown, options: LowerOptions = {}): DocumentLayoutResult {
+export function layout(
+  content: DocumentContentData | VDOMChild,
+  options?: LowerOptions,
+  textFlow?: TextFlowInstallation,
+): DocumentLayoutResult;
+export function layout(
+  content: unknown,
+  options: LowerOptions = {},
+  textFlow?: TextFlowInstallation,
+): DocumentLayoutResult {
   const operation = createDrawingLayoutOperation(options);
   try {
+    const active =
+      textFlow === undefined ? undefined : { compile: installedTextFlow(textFlow), openInline: operation.openInline };
     const roots = operation.normalizeContent(content, sectionRecipe, "/document");
     const root = roots[0];
     if (roots.length !== 1 || !root || typeof root.value === "string" || root.value.identity !== documentIdentity)
       fail("VDOM_HIERARCHY", "/document", "Expected exactly one layout Document");
     const props = root.value.props as DocumentProps;
-    return scoped(root, operation, () => layoutDocument({ props }, operation));
+    return scoped(root, operation, () => layoutDocument({ props }, operation, active));
   } finally {
     operation.close();
   }
@@ -85,6 +108,7 @@ export function layout(content: unknown, options: LowerOptions = {}): DocumentLa
 export function layoutDocument(
   recipe: { readonly props: DocumentProps },
   operation: LayoutOperation,
+  textFlow?: ActiveTextFlow,
 ): DocumentLayoutResult {
   validateDataObject(recipe.props, ["children"], "/document/props");
   let pages = 0,
@@ -95,6 +119,7 @@ export function layoutDocument(
     planned: [],
     placements: [],
     lifetime: { active: true },
+    textFlow,
     reservePage(path) {
       checkLimit(++pages, operation.policy.pages, path, "Document pages");
     },
@@ -153,6 +178,7 @@ interface FlowParts {
   header?: NormalizedContent;
   footer?: NormalizedContent;
   bodySlot: boolean;
+  marker: number | undefined;
 }
 function flowParts(node: NormalizedContent, session: Session): FlowParts {
   if (typeof node.value === "string") fail("TYPE", node.path, "Expected Flow");
@@ -165,16 +191,16 @@ function flowParts(node: NormalizedContent, session: Session): FlowParts {
     undefined,
     columnIdentity,
   );
-  const result: FlowParts = { body: [], nodes: [], bodySlot: false };
+  const result: FlowParts = { body: [], nodes: [], bodySlot: false, marker: undefined };
   for (const child of children) appendFlowChild(child, result, session);
-  if (!result.bodySlot) result.body = convertBlocks(result.nodes, session.operation);
+  if (!result.bodySlot && result.marker === undefined) result.body = convertBlocks(result.nodes, session.operation);
   return result;
 }
 function flowChildGuard(value: string | SemanticRecipe, path: string, parent: object | undefined): void {
   if (
     parent === undefined &&
     typeof value !== "string" &&
-    [headerIdentity, bodyIdentity, footerIdentity].includes(value.identity)
+    [headerIdentity, bodyIdentity, footerIdentity, floatIdentity].includes(value.identity)
   )
     return;
   checkRole(value, path, parent);
@@ -202,7 +228,13 @@ function appendFlowChild(child: NormalizedContent, result: FlowParts, session: S
     return;
   }
   if (result.bodySlot) fail("VDOM_HIERARCHY", child.path, "Cannot mix Flow.Body and direct body children");
+  if (isFloat(child)) recordFloat(result, child.path, session);
   result.nodes.push(child);
+}
+function recordFloat(parts: FlowParts, path: string, session: Session): void {
+  if (!session.textFlow) fail("VDOM_REGISTRY", path, "A sibling float requires a textFlow layout installation");
+  if (parts.marker !== undefined) fail("VDOM_HIERARCHY", path, "A Flow admits only one sibling float");
+  parts.marker = parts.nodes.length;
 }
 function planFlow(node: NormalizedContent, section: number, index: number, session: Session): void {
   if (typeof node.value === "string") fail("TYPE", node.path, "Expected Flow");
@@ -224,14 +256,15 @@ function planFlow(node: NormalizedContent, section: number, index: number, sessi
     session.operation,
   );
   const sourceRoot = `${node.path}/body`;
-  const prepared = compile(parts.body, geometry.body.width, sourceRoot, {
+  const scope: CompilerScope = {
     operation: session.operation,
     lifetime: session.lifetime,
     freshHeight: geometry.body.height,
     ...(props.extensions ? { extensions: props.extensions } : {}),
-  });
+  };
+  const [prepared, origins] = compileFlow(parts, geometry, sourceRoot, scope, session.textFlow);
   const offset = session.planned.length;
-  const result = paginate(geometry, prepared, session.operation.policy, { ...session, sourceRoot });
+  const result = paginate(geometry, prepared, session.operation.policy, { ...session, sourceRoot }, origins);
   for (const placement of result.placements)
     session.placements.push({ ...placement, pageIndex: placement.pageIndex + offset });
   result.document.pages.forEach((page, pageIndex) => {
@@ -245,6 +278,17 @@ function planFlow(node: NormalizedContent, section: number, index: number, sessi
       ...(props.extensions ? { extensions: props.extensions } : {}),
     });
   });
+}
+function compileFlow(
+  parts: FlowParts,
+  geometry: TemplateGeometry,
+  root: string,
+  scope: CompilerScope,
+  textFlow: ActiveTextFlow | undefined,
+): CompiledFlow {
+  return parts.marker !== undefined && textFlow
+    ? textFlow.compile(parts.nodes, parts.marker, geometry, root, scope, textFlow.openInline)
+    : [compile(parts.body, geometry.body.width, root, scope)];
 }
 function finalize(plan: PlannedPage, index: number, count: number, session: Session): PageDefinition {
   const info: PageInfo = {

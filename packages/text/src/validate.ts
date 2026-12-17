@@ -52,8 +52,8 @@ function paragraph(value: unknown, path: string, budget: WorkLedger): number {
   textOnce(budget, value.runs, chars, path);
   return chars;
 }
-export function effectiveStyle(base: TextStyle, override: Partial<TextStyle> = {}): TextStyle {
-  const color = override.color ?? base.color;
+export function effectiveStyle(base: TextStyle, override?: Partial<TextStyle>): TextStyle {
+  const color = override?.color ?? base.color;
   return Object.freeze({ ...base, ...override, color: Object.freeze([color[0], color[1], color[2]] as const) });
 }
 export function validateStyle(value: TextStyle, fonts: ResolvedFonts, path: string): void {

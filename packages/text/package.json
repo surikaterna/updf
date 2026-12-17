@@ -10,6 +10,20 @@
     "LICENSE"
   ],
   "exports": {
+    "./internal-inline-continuation": {
+      "browser": {
+        "types": "./dist/node/internal-inline-continuation.d.mts",
+        "default": "./dist/internal-inline-continuation.js"
+      },
+      "import": {
+        "types": "./dist/node/internal-inline-continuation.d.mts",
+        "default": "./dist/node/internal-inline-continuation.mjs"
+      },
+      "require": {
+        "types": "./dist/node/internal-inline-continuation.d.cts",
+        "default": "./dist/cjs/internal-inline-continuation.js"
+      }
+    },
     ".": {
       "browser": {
         "types": "./dist/node/index.d.mts",

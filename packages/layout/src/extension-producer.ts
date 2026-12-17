@@ -26,6 +26,7 @@ import { ownEdgeRegion } from "./shared-edge-regions.js";
 
 export interface ExtensionLifetime {
   active: boolean;
+  pngProjectionWork?: number;
   paragraphFragments?: import("./paragraph-fragments.js").ParagraphFragments;
   measuredSources?: import("./measured-source.js").MeasuredSources;
 }

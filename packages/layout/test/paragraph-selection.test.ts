@@ -44,13 +44,12 @@ function fixture(heights: readonly number[], keep = false, metadataHeight = sum(
     "/raw",
     fragments,
   );
+  const block = normalizeBlocks(authored({ children: "A" }), operation, "/rich")[0]!;
+  const [sample] = measureParagraph(authorParagraph(block)!, 80, operation, undefined, "/rich").lines;
   const rich = contentProducer(
     {
-      lines: lines.map((line) => ({ ...line, fragments: [] })),
+      lines: heights.map((height) => ({ ...sample!, height, line: { ...sample!.line, height } })),
       height: metadataHeight,
-      backgroundCount: () => 0,
-      emissionCounts: () => ({ nodes: 0, text: 0, commands: 0, work: 0 }),
-      paintLine: () => [],
     },
     80,
     keep,

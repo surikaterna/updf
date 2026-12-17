@@ -61,7 +61,16 @@ export interface FlowDocumentDefinition {
   readonly pageTemplate: PageTemplate;
   readonly body: readonly FlowBlock[];
 }
-/** Frozen layout placement: zero-based source/page indices, point box and optional half-open source range. */
+/**
+ * Frozen placement with zero-based indices and a point box. In composed text flow,
+ * sourceIndex/sourcePath identify the authored marker for the full-body-width
+ * prefix (visual and any side lines). Its sourceKeys span the marker through the
+ * last contributing Paragraph, but sourceRange is one atomic unit [0, 1), without lines.
+ * A full-width suffix identifies its Paragraph and can repeat its key across
+ * prefix and pages. Its half-open sourceRange and lines start at zero in the
+ * suffix producer, not in the original text. Measured providers (including tables)
+ * retain their own source units and keys.
+ */
 export interface FlowPlacement {
   readonly sourceKeys?: readonly (string | number | null)[];
   readonly sourceRange?: { readonly start: number; readonly end: number };

@@ -8,7 +8,7 @@ const barcodeImports = new Set([
   "@updf/layout-boxes/arithmetic",
 ]);
 
-export function packageEdge(owner: string, specifier: string): void {
+export function packageEdge(owner: string, specifier: string, importer?: string): void {
   if (owner === "barcodes")
     assert.ok(specifier.startsWith(".") || barcodeImports.has(specifier), "Barcodes must keep encoders local");
   if (owner === "fontkite")
@@ -44,7 +44,9 @@ export function packageEdge(owner: string, specifier: string): void {
     assert.ok(specifier.startsWith(".") || specifier.startsWith("@updf/core"), "Fonts must depend only on core");
   if (owner === "layout")
     assert.ok(
-      specifier.startsWith(".") || /^@updf\/(?:core|text|layout-boxes)(?:\/|$)/u.test(specifier),
+      specifier.startsWith(".") ||
+        /^@updf\/(?:core|text|layout-boxes)(?:\/|$)/u.test(specifier) ||
+        (specifier === "@updf/png/alpha" && importer === "layout/src/text-flow-png.ts"),
       "Layout must remain core/text/kernel-only, without a font implementation",
     );
   if (owner === "tables")

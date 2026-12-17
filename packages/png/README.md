@@ -46,6 +46,24 @@ transforms and clips all use the existing core contract. For Flow use an atomic
 declared-height `FixedBlock`; no new layout Image component or fragmentation is
 introduced. Clipping is not redaction: the complete image is still embedded.
 
+## Optional alpha rows
+
+`@updf/png/alpha` exports `prepareFlowPng(bytes, { threshold, signal })`.
+Both options are optional own enumerable data properties; omit undefined values.
+The result is a single `PngResource` for the same `pngProvider()`. In the same
+decode, before recompression, each pixel counts exactly when `alpha / 255 > threshold`.
+The finite threshold is in [0, 1] (default 0); missing alpha means 255. At 1 all
+rows are empty. This affects only row bounds, never color, mask or PDF placement.
+
+`flowPngRow(resource, row)` requires that exact flow handle and a zero-based integer
+row in source coordinates. It returns `null` or a frozen `{ first, end }` spanning
+the first occupied column through the last, including gaps, with `end` exclusive.
+Plain or forged resources reject with `RESOURCE`; invalid rows and thresholds
+reject with `TYPE`. Two unsigned 32-bit bounds per row add exactly 8 bytes per
+row to `resourceBytes` once per handle. The separate 8 MiB row limit rejects
+heights above 1,048,576 with `LIMIT` before inflation or row allocation.
+Ordinary `preparePng` does not load this leaf or incur that limit.
+
 ## Platform and async contract
 
 Preparation requires both native `DecompressionStream("deflate")` and
@@ -107,7 +125,7 @@ optional service-profile limits apply normally.
 preparation limits, `PNG_DATA` for invalid structure/checksums/samples/scanlines,
 `PNG_PROFILE` for unsupported profiles or chunks, `PNG_ABORT` for cancellation,
 and `PNG_PLATFORM` for missing/failed native compression capabilities. Malformed
-options use `TYPE` at `/options` or `/options/signal`. Core uses `RESOURCE` for
+options use `TYPE` at `/options`, `/options/signal` or `/options/threshold`. Core uses `RESOURCE` for
 missing/wrong/forged bindings or providers and its existing geometry/budget codes.
 
 ## Validation

@@ -28,6 +28,22 @@ function replacement(source: string, hits: string[]): Plugin {
         // The pinned selection/painting control stays immutable; only its private transport is ported.
         const contents = source
           .replace(
+            "export function contentProducer(",
+            `import { paintBackground, paintLine } from "./content-paragraph.js";
+export function contentProducer({ lines, height }, ...args) {
+  return historicalProducer({
+    height, lines: lines.map(record => record.line),
+    backgroundCount: index => lines[index].backgrounds,
+    paintLine(index, x, y, background) {
+      const record = lines[index];
+      if (!background) return paintLine(record, x, y);
+      return record.backgrounds ? [paintBackground(record, x, y)] : [];
+    },
+  }, ...args);
+}
+function historicalProducer(`,
+          )
+          .replace(
             "      nextOffset: keep ? 1 : end,",
             `
       geometry: {

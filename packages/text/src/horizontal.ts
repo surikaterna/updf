@@ -13,12 +13,12 @@ export class HorizontalMeasure {
   private left = 0;
   private right = 0;
 
-  add(metrics: RunMetrics): void {
+  add(metrics: RunMetrics, advance = metrics.advance): void {
     if (!metrics.empty) {
       this.left = Math.min(this.left, this.total.value + metrics.left);
       this.right = Math.max(this.right, this.total.value + metrics.right);
     }
-    this.total.add(metrics.advance);
+    this.total.add(advance);
   }
 
   get extent(): HorizontalExtent {

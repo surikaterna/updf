@@ -174,5 +174,107 @@ renderable fit. No clips, page dimensions or core bounds comparisons are adjuste
 See [content](../../docs/inline.md), [blocks](../../docs/blocks.md),
 [documents](../../docs/documents.md), [tables](../../docs/tables.md) and
 [JPEG native placement](../../docs/jpeg-images.md) for detailed contracts. No layout
-`Image` component is added; native XObjects can use existing declared-height atomic
+`Image` component is exported from the layout root; native XObjects can use declared-height atomic
 FixedBlock data and reserved/fixed drawing regions.
+
+### Opt-in text flow
+
+Pass one installation as the third argument to `layout(doc, options, textFlow())`.
+Generic `lower` cannot activate wrapping. Marked Flows require the stock
+`createTextService` from `@updf/text`, not a replacement measurement function.
+Render `result.document` as in the [mixed example](#png-and-mixed-floats).
+
+Use at most one `floatable` marker per Flow, directly in the body children
+(not inside `Flow.Body` or a container). Follow it immediately with one or more
+rich `Paragraph`s. The entire consecutive run must be splittable and contain
+only text and styled `Span`s, not inline visuals. Text that cannot fit beside
+the float resumes below it.
+
+- `floatable(Block)` reserves a left rectangle with explicit positive `style.width`
+  and `style.height` and no `marginTop`. It supports Span backgrounds in the text.
+  Use `textFlow()` or `textFlow({ visuals: [] })`; do not list `Block`.
+- To add contours, pass `textFlow({ visuals: [Path] })`, `[Image]` or both
+  tokens once each in either order. Block stays available. Path and PNG reject
+  Span background runs throughout the consecutive Paragraphs, even below the float.
+
+#### Reading composed placements
+
+The first placement for a float covers the full body width and the vertical
+space reserved for the visual and any side lines, including clearance. Its
+`sourceIndex` and `sourcePath` identify the authored marker. `sourceKeys` lists
+the marker and contributing Paragraphs in order (`null` for missing keys).
+This prefix is one atomic group: `sourceRange` is `[0, 1)` and `lines` is absent.
+
+Each remaining full-width Paragraph suffix has its own producer. Its placements
+identify the authored Paragraph, so its key can appear in the prefix and again
+on every page of the suffix. Both `lines` and `sourceRange` count half-open
+line intervals from zero in that suffix, not character offsets or line numbers
+in the original Paragraph. Measured adapters and tables keep their own unit
+ranges and keys; these composition rules do not reinterpret them.
+
+### Opt-in path floats
+
+Supply readonly core
+`PathCommand[]`: start each contour with `move`, include at least one `cubic`
+or two `line` commands, and end with `close`. For a circle use `ellipse(r, r, r)`.
+All endpoints and controls must be finite and nonnegative. Their combined
+minima must be (0, 0); both extents must be positive and fit the body. Controls
+outside the ink reserve extra space. The path is never rebased or clamped.
+Wrapping uses conservative bands; painting preserves the original curves.
+Left is the default; right aligns without reflecting. Fill defaults to black;
+no strokes, transforms, style or children. `maxWork` defaults to 1,000,000
+per float; paths reserve half (rounded down) for contour queries and the rest
+for text. Omit the Path import and selection for rectangles alone.
+
+### PNG and mixed floats
+
+Install the optional peer `@updf/png`. Given PNG `bytes` and the text
+configuration above (named `textOptions` here), prepare the image before layout:
+
+```tsx
+/** @jsxImportSource @updf/core */
+import { Block, Document, Flow, layout, Paragraph } from "@updf/layout";
+import { floatable, textFlow } from "@updf/layout/text-flow";
+import { Path } from "@updf/layout/text-flow-path";
+import { ellipse } from "@updf/geometry";
+import { Image } from "@updf/layout/text-flow-png";
+import { prepareFlowPng } from "@updf/png/alpha";
+import { pngProvider } from "@updf/png";
+import { render } from "@updf/core";
+const FloatBlock = floatable(Block);
+const FloatPath = floatable(Path);
+const FloatImage = floatable(Image);
+const eevee = await prepareFlowPng(bytes);
+const options = { ...textOptions, resources: Object.freeze({ ...textOptions.resources, eevee }),
+  providers: [...textOptions.providers, pngProvider()] };
+const page = { pageSize: { width: 480, height: 640 }, margins: { top: 24, bottom: 24, left: 24, right: 24 } };
+const doc = <Document>
+  <Flow {...page}>
+    <FloatBlock style={{ width: 64, height: 48 }}>{null}</FloatBlock>
+    <Paragraph>Text wraps beside a rectangle.</Paragraph>
+  </Flow>
+  <Flow {...page}>
+    <FloatPath commands={ellipse(32, 24, 32, 24)} />
+    <Paragraph>Text wraps beside a path.</Paragraph>
+  </Flow>
+  <Flow {...page}>
+    <FloatImage resource="eevee" width={164} height={164} side="right" />
+    <Paragraph>Text follows the image's alpha silhouette.</Paragraph>
+  </Flow>
+</Document>;
+const result = layout(doc, options, textFlow({ visuals: [Path, Image] }));
+const pdf = render(result.document, options);
+```
+
+For PNG alone, omit the path section and its imports and select `[Image]`.
+Keep the same immutable resource bindings for layout and render. Layout wraps
+against the prepared image's alpha mask, but the fixed document stores its name.
+Reassigning that name can paint a different image over the text: generic render
+resolves the name again without checking the mask or reflowing the text. Plain
+`preparePng` handles have no flow data. Width and height are required positive
+finite point extents. Left is the default; right aligns without mirroring.
+No URLs, inline bytes, separate masks, callbacks, children, styles or transforms.
+The same Flow and Paragraph restrictions as path floats apply.
+Half of `maxWork` (default 1,000,000),
+rounded down, bounds projection per image **and** cumulatively across all
+Flows in one layout, including retries. The remainder is for text per float.

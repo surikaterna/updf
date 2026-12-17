@@ -1,8 +1,6 @@
 import type { Box, XObjectNode } from "@updf/core";
 import { name, type PdfDictionary, type PdfWriter } from "@updf/core/pdf";
 import {
-  createOwnedResource,
-  type OwnedResource,
   type ResourceCollection,
   type ResourceProvider,
   resourceSlot,
@@ -12,24 +10,19 @@ import {
 import { decode, type Image, type PngMetadata } from "./decode.js";
 import { parse } from "./parser.js";
 import { sourceBytes } from "./source.js";
-import { checkAbort, preparationSignal, type PreparePngOptions } from "./options.js";
+import { captureOptions, type PreparePngOptions } from "./options.js";
+import { images, ownImage, type PngResource } from "./resource.js";
 
 export type { PngMetadata } from "./decode.js";
 export type { PngSignal, PreparePngOptions } from "./options.js";
-export type PngResource = OwnedResource & { readonly metadata: PngMetadata };
-const images = new WeakMap<OwnedResource, Image>();
+export type { PngResource } from "./resource.js";
 
 /** Own, validate and decode a bounded PNG. No host IO or caller-owned storage is retained. */
 export async function preparePng(source: Uint8Array, options: PreparePngOptions = {}): Promise<PngResource> {
-  const signal = preparationSignal(options);
+  const { signal } = captureOptions(options);
   const bytes = sourceBytes(source);
   const image = await decode(parse(bytes), signal);
-  checkAbort(signal);
-  const resource = createOwnedResource(image.metadata, {
-    byteLength: bytes.length + image.pixels.length + (image.alpha?.length ?? 0),
-  });
-  images.set(resource, image);
-  return resource;
+  return ownImage(image, bytes.length, signal);
 }
 
 /** Explicit point placement, stretched without DPI, aspect fitting or implicit clipping. */

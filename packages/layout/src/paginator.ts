@@ -21,6 +21,12 @@ export interface PaginationSession {
   readonly reservePage: (path: string) => void;
   readonly sourceRoot?: string;
 }
+/** Authored placement mapping; independently measured blocks retain their own unit metadata. */
+export interface PlacementOrigin {
+  readonly index: number;
+  readonly path: string;
+  readonly keys: readonly (string | number | null)[];
+}
 export class Paginator {
   readonly pages: MutablePage[] = [];
   readonly placements: FlowPlacement[] = [];
@@ -98,10 +104,9 @@ export class Paginator {
     });
     this.position.add(height);
   }
-  consume(item: PreparedBlock, index: number, path = `/body/${index}`): void {
+  consume(item: PreparedBlock, index: number, path = `/body/${index}`, origin?: PlacementOrigin): void {
     if (item.control === "advance") {
-      this.place(index, 0, materializedStart(this.geometry.vertical, this.cursor, 0, `/body/${index}`));
-      this.advance(path);
+      this.explicitAdvance(index, path, origin);
       return;
     }
     let offset = 0;
@@ -137,11 +142,16 @@ export class Paginator {
       for (const node of nodes) this.pages.at(-1)?.children.push(node);
       this.position = tentative;
       this.bottom = Math.max(prepared.plannedBottom, y + fragment.height);
-      this.recordFragment(item, index, fragment, offset, path, y);
+      this.recordFragment(item, index, fragment, offset, path, y, origin?.keys);
       offset = fragment.nextOffset;
       state.adopt(selection.state);
       if (fragment.advance) this.advance(path);
     }
+  }
+  private explicitAdvance(index: number, path: string, origin: PlacementOrigin | undefined): void {
+    const y = materializedStart(this.geometry.vertical, this.cursor, 0, `/body/${index}`);
+    this.place(index, 0, y, undefined, origin?.path, undefined, undefined, undefined, origin?.keys);
+    this.advance(path);
   }
   private validateSelection(
     item: PreparedBlock,
@@ -201,6 +211,7 @@ export class Paginator {
     offset: number,
     path: string,
     acceptedY: number,
+    authoredKeys: PlacementOrigin["keys"] | undefined,
   ): void {
     this.place(
       index,
@@ -211,7 +222,8 @@ export class Paginator {
       item.x,
       item.naturalSize.width,
       { start: item.sourceExtent === 0 ? 0 : offset, end: item.sourceExtent === 0 ? 0 : fragment.nextOffset },
-      item.sourceKeys?.slice(offset, fragment.nextOffset),
+      item.sourceKeys?.slice(offset, fragment.nextOffset) ??
+        (item.sourceExtent === undefined ? authoredKeys : undefined),
     );
   }
   result(consumed: number): FlowResult {
@@ -231,10 +243,17 @@ export function paginate(
   blocks: readonly PreparedBlock[],
   policy: Policy,
   session?: PaginationSession,
+  origins?: readonly PlacementOrigin[],
 ): FlowResult {
   const paginator = new Paginator(geometry, policy, session);
   blocks.forEach((block, index) => {
-    paginator.consume(block, index, session?.sourceRoot ? `${session.sourceRoot}/${index}` : `/body/${index}`);
+    const origin = origins?.[index];
+    paginator.consume(
+      block,
+      origin?.index ?? index,
+      origin?.path ?? (session?.sourceRoot ? `${session.sourceRoot}/${index}` : undefined),
+      origin,
+    );
   });
   return paginator.result(blocks.length);
 }

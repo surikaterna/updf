@@ -45,7 +45,7 @@ const bytes = render(lower(content, options), options);
 
 `layout(content, options?)` accepts the existing core LowerOptions (including a
 local primitive registry and resource metadata) and returns an owned, deeply frozen
-`{ document, pageCount, placements }`. Rendering its fixed `document` has exactly
+`{ document, pageCount, placements }`. For ordinary documents, rendering its fixed `document` has exactly
 the same bytes as ordinary `render(lower(content, options), renderOptions)`.
 RenderOptions is the resources/budget subset, not the lowering-only registry or
 metadata fields. Output-byte limits apply at serialization, so pass resources and
@@ -54,6 +54,8 @@ Text-bearing data examples below also require these options; see
 [explicit composition](migration/fonts-text.md). Constructors themselves do not select a default font.
 Fixed pages do not produce flow placements. Placement `pageIndex` is zero-based
 in the **whole document**, and source paths identify the originating section.
+Sibling floats require [explicit text flow layout](../packages/layout/README.md#opt-in-text-flow);
+generic `lower` cannot install it. Render the resulting fixed document instead.
 
 Core's lowercase `document`/`page` primitives remain the fixed-position API.
 The transitional `Flow.Document`, `layoutFlow`/`layoutFlowUnknown`, and

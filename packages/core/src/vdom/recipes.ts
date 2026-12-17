@@ -13,6 +13,7 @@ const components = new WeakMap<
   {
     identity: object;
     opaque: boolean;
+    childRole?: object;
     resolve?: (props: Record<string, unknown>, context: ComponentContext) => VDOMChild;
   }
 >();
@@ -23,11 +24,13 @@ export function semanticComponent<P extends object>(
   identity: object,
   opaque = false,
   resolve?: Component<P>,
+  childRole?: object,
 ): Component<P> {
   const component: Component<P> = () => fail("VDOM_HIERARCHY", "", "Semantic content requires a layout boundary");
   components.set(component, {
     identity,
     opaque,
+    ...(childRole === undefined ? {} : { childRole }),
     ...(resolve ? { resolve: (props, context) => resolve(props as DeepReadonly<P>, context) } : {}),
   });
   return component;

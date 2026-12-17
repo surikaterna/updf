@@ -2,7 +2,7 @@ import type { NodeDefinition } from "@updf/core";
 import { MetricSum, sum } from "@updf/core/internal";
 import type { OutputBudget } from "./budget.js";
 import { reserveAncestors } from "./container-reservation.js";
-import type { MeasuredParagraph } from "./content-paragraph.js";
+import { type MeasuredParagraph, paintBackground, paintLine } from "./content-paragraph.js";
 import { certifyGeneratedFragment, type GeneratedInterval, generatedIntervals } from "./generated-interval.js";
 import { emptyGeometry, fragmentGeometry } from "./fragment-paint-preparation.js";
 import { chargeParagraphEmission } from "./paragraph-emission.js";
@@ -57,11 +57,11 @@ function fragment(
   for (let index = request.offset; index < end; index++) {
     const line = measured.lines[index]!;
     reserveAncestors(request.reserve, request.budget, request.state, sum([height.value, line.height]));
-    chargeBackground(measured, index, request.budget, path);
-    if (request.budget) request.budget.apply(measured.emissionCounts(index), path);
+    chargeBackground(line.backgrounds, request.budget, path);
+    request.budget?.apply(line.emission, path);
     const certificate = line.height > 0 ? sequence.append(line.height, path) : undefined;
     parts.push({
-      line,
+      line: line.line,
       offset: height.value,
       height: line.height,
       ...(certificate ? { certificate } : {}),
@@ -93,23 +93,19 @@ function paintLines(
     backgrounds: NodeDefinition[] = [];
   // All line backgrounds precede all glyphs/visuals, including tight overlapping lines.
   for (let index = start; index < end; index++) {
-    const line = measured.lines[index];
-    if (!line) continue;
+    const line = measured.lines[index]!;
+    const x = line.absoluteX ?? context.x;
     const y = context.partPositions[index - start]!;
-    chargeBackground(measured, index, context.budget, path);
-    for (const node of measured.paintLine(index, context.x, y, true)) backgrounds.push(node);
-    const output = measured.paintLine(index, context.x, y);
-    chargeParagraphEmission(output, measured.emissionCounts(index), context.budget, path);
+    if (line.backgrounds) {
+      chargeBackground(line.backgrounds, context.budget, path);
+      backgrounds.push(paintBackground(line, x, y));
+    }
+    const output = paintLine(line, x, y);
+    chargeParagraphEmission(output, line.emission, context.budget, path);
     for (const node of output) nodes.push(node);
   }
   return [...backgrounds, ...nodes];
 }
-function chargeBackground(
-  measured: MeasuredParagraph,
-  index: number,
-  budget: OutputBudget | undefined,
-  path: string,
-): void {
-  const count = measured.backgroundCount(index);
+function chargeBackground(count: number, budget: OutputBudget | undefined, path: string): void {
   if (count) budget?.generated(count + 1, 0, count * 5, count, path);
 }
