@@ -12,6 +12,9 @@ export const internalImporters: Readonly<Record<string, readonly string[]>> = {
     "layout/src/index.ts",
     "layout/src/native-vdom.ts",
     "layout/src/region-render.ts",
+    "layout/src/flow-installation.ts",
+    "layout/src/text-flow-png.ts",
+    "text/src/internal-inline-continuation.ts",
   ],
   "@updf/core/internal": [
     "barcodes/src/checks.ts",
@@ -42,6 +45,17 @@ export const internalImporters: Readonly<Record<string, readonly string[]>> = {
     "layout/src/document-types.ts",
     "layout/src/document-props.ts",
     "layout/src/mixed-layout.ts",
+    "layout/src/flow-installation.ts",
+    "layout/src/band-geometry.ts",
+    "layout/src/occupied-band.ts",
+    "layout/src/png-band.ts",
+    "layout/src/text-flow-png.ts",
+    "layout/src/text-flow-path.ts",
+    "layout/src/text-flow.ts",
+    "layout/src/path-placement.ts",
+    "layout/src/rectangle-fragment.ts",
+    "layout/src/rectangle-lines.ts",
+    "layout/src/flow-compiler.ts",
     "layout/src/page-size.ts",
     "layout/src/page-context.ts",
     "layout/src/page-break.ts",
@@ -121,12 +135,15 @@ export const internalImporters: Readonly<Record<string, readonly string[]>> = {
     "fonts/src/provider.ts",
     "fonts/src/runtime.ts",
     "text/src/inline.ts",
+    "text/src/inline-capture.ts",
+    "text/src/inline-continuation.ts",
+    "text/src/internal-inline-continuation.ts",
     "text/src/line-height.ts",
     "text/src/lines.ts",
     "text/src/measure.ts",
     "text/src/source.ts",
     "text/src/validate.ts",
-    "text/src/wrap.ts",
+    "text/src/wrap-selector.ts",
     "text/src/ledger.ts",
     "text/src/service.ts",
     "text/src/measurer.ts",
@@ -136,6 +153,7 @@ export const internalImporters: Readonly<Record<string, readonly string[]>> = {
   ],
   "@updf/geometry/internal": ["svg/src/numbers.ts"],
   "@updf/layout-boxes/internal-fragmentation": ["layout/src/measured-source.ts"],
+  "@updf/text/internal-inline-continuation": ["layout/src/flow-compiler.ts"],
 };
 
 export function allowedInternal(file: string, specifier: string): void {
@@ -177,11 +195,13 @@ export function portableGraph(modules: readonly string[], optional = false, reac
 }
 function sourceEdges(owner: string, text: string, path: string, root: string): void {
   for (const match of text.matchAll(/(?:from\s+|import\s*\()['"]([^'"]+)['"]/gu)) {
-    if (match[1]) packageEdge(owner, match[1]);
+    if (match[1]) packageEdge(owner, match[1], path.slice(join(root, "packages").length + 1));
     if (owner === "core" && match[1] === "@updf/layout-boxes/arithmetic")
       assert.equal(path.slice(join(root, "packages").length + 1), "core/src/measurement/arithmetic.ts");
   }
-  for (const match of text.matchAll(/from ['"](@updf\/[^'"]+\/internal(?:-drawing|-fragmentation)?)['"]/gu)) {
+  for (const match of text.matchAll(
+    /from ['"](@updf\/[^'"]+\/internal(?:-drawing|-fragmentation|-inline-continuation)?)['"]/gu,
+  )) {
     const specifier = match[1];
     assert.ok(specifier);
     allowedInternal(path.slice(join(root, "packages").length + 1), specifier);
@@ -219,6 +239,9 @@ const coreExports = [
   "isContentData",
   "ownContentData",
   "InlineLine",
+  "InlineCursor",
+  "InlineCursorOwner",
+  "InlineSelection",
   "InlineLineHeights",
   "LineHeight",
   "InlineMetric",
@@ -244,10 +267,10 @@ async function checkDrawingExports(root: string): Promise<void> {
   assert.ok(/export function createDrawingLayoutOperation\(/u.test(drawing));
   assert.deepEqual(
     [...drawing.matchAll(/^export function (\w+)/gmu)].map((match) => match[1]),
-    ["createDrawingLayoutOperation"],
+    ["inlineResource", "claimInlineGrant", "createDrawingLayoutOperation"],
   );
   assert.ok(
-    !/^export\s+(?!function createDrawingLayoutOperation\b|\{ isNativeNodeKind, nativeNodeKinds \}|\{ isNativeNodeData, isNativeNodeDataArray, nativeNodeToVdom \})/mu.test(
+    !/^export\s+(?!function (?:inlineResource|claimInlineGrant|createDrawingLayoutOperation)\b|\{ isNativeNodeKind, nativeNodeKinds \}|\{ isNativeNodeData, isNativeNodeDataArray, nativeNodeToVdom \})/mu.test(
       drawing,
     ),
   );

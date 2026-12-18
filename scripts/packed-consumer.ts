@@ -8,10 +8,44 @@ import { dualProof } from "./consumer/dual.js";
 import { absent, execute, install, pack, root } from "./consumer/install.js";
 import { kernelProof } from "./consumer/kernel.js";
 import { jpegProof } from "./consumer/jpeg.js";
+import { ordinaryBundles } from "./consumer/ordinary-bundles.js";
+import { selectedProof } from "./consumer/selected-proof.js";
 import { svgPeerProof } from "./consumer/svg-layout.js";
 import { coreRuntime, fontkitRuntime, geometryRuntime, svgRuntime } from "./consumer/runtime.js";
 import { allTypes, coreTypes, typeConsumer } from "./consumer/types.js";
 import { smokeFixture } from "./migration/legacy-smoke-fixture.js";
+
+async function flowProof(directory: string, layout: readonly string[]): Promise<void> {
+  await selectedProof(directory, false);
+
+  const rectangles = await installedGraph(directory, "@updf/layout/text-flow");
+  const paths = await installedGraph(directory, "@updf/layout/text-flow-path");
+  await absent(directory, ["@updf/png"]);
+  for (const graph of [layout, rectangles, paths])
+    assert.ok(!graph.some((path) => /@updf\/png\/|png-band|text-flow-png/u.test(path)));
+  for (const file of ["text-flow-path", "occupied-band", "path-placement"]) {
+    const module = `@updf/layout/dist/${file}.js`;
+    assert.ok(paths.includes(module));
+    assert.ok(!rectangles.includes(module) && !layout.includes(module));
+  }
+  await execute(
+    directory,
+    `
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const png = '@updf/layout/text-flow-png';
+await assert.rejects(import(png), /Cannot find module '@updf\\/png\\/alpha'/);
+assert.throws(() => createRequire(import.meta.url)(png), /Cannot find module '@updf\\/png\\/alpha'/);
+const entry = '@updf/layout/text-flow-path';
+const shared = '@updf/layout/text-flow';
+const require = createRequire(import.meta.url);
+for(const [api, {Path}] of [[await import(shared), await import(entry)], [require(shared), require(entry)]]) {
+  assert.ok(Object.isFrozen(Path));
+  assert.equal(typeof api.floatable(Path), 'function');
+  assert.ok(Object.isFrozen(api.textFlow({ visuals: [Path] })));
+}`,
+  );
+}
 
 async function coreProof(directory: string, graphs: Record<string, readonly string[]>): Promise<void> {
   await execute(directory, coreRuntime);
@@ -40,6 +74,7 @@ try {
     "layout-boxes",
     "core",
     "jpeg",
+    "png",
     "fonts",
     "text",
     "layout",
@@ -52,6 +87,7 @@ try {
     tarballs.set(name, await pack(`packages/${name}`, packs));
   tarballs.set("cmr", await pack("apps/cmr", packs));
   for (const names of [
+    ["core", "layout-boxes", "fonts", "text", "layout", "png"],
     ["layout-boxes"],
     ["layout-boxes", "core"],
     ["layout-boxes", "core", "jpeg"],
@@ -81,6 +117,11 @@ try {
         .filter((name) => !names.includes(name))
         .map((name) => `@updf/${name}`),
     );
+    if (names.includes("png")) {
+      await selectedProof(directory, true);
+      await dualProof(directory, names);
+      continue;
+    }
     if (names.includes("core")) await coreProof(directory, graphs);
     if (names.includes("jpeg")) {
       await jpegProof(directory, names.includes("fonts"));
@@ -100,6 +141,7 @@ try {
       await typeConsumer(directory, ["measurement-template.tsx", "fonts-template.ts"], true);
     }
     if (names.length === 1 && names.includes("layout-boxes")) graphs.kernel = await kernelProof(directory);
+    if (names.includes("layout") && !names.includes("tables")) await ordinaryBundles(directory);
     if (names.includes("layout") && names.includes("fonts")) {
       await typeConsumer(directory, [
         "content-template.tsx",
@@ -124,6 +166,7 @@ try {
       await typeConsumer(directory, ["flow-template.tsx", "page-break-template.tsx"]);
       await typeConsumer(directory, ["flow-template.tsx", "page-break-template.tsx"], true);
       graphs.layout = await installedGraph(directory, "@updf/layout");
+      await flowProof(directory, graphs.layout);
       await execute(
         directory,
         `
@@ -215,7 +258,7 @@ try {
   await mkdir(join(root, "artifacts"), { recursive: true });
   await writeFile(join(root, "artifacts/installed-graphs.json"), `${JSON.stringify(graphs, null, 2)}\n`);
   console.log(
-    "Fourteen clean external tarball closures passed, including SVG without optional layout and SVG/layout/tables; NodeNext/Bundler declarations without source aliases.",
+    "Fifteen clean external tarball closures passed, including SVG without optional layout and SVG/layout/tables; NodeNext/Bundler declarations without source aliases.",
   );
 } finally {
   for (const directory of directories) await rm(directory, { recursive: true, force: true });

@@ -75,7 +75,11 @@ function pixel(info: ParsedPng, bytes: Uint8Array, offset: number, colors: Uint8
   return 0;
 }
 
-export async function decode(info: ParsedPng, signal?: PngSignal): Promise<Image> {
+export async function decode(
+  info: ParsedPng,
+  signal?: PngSignal,
+  inspect?: (alpha: Uint8Array | undefined) => void,
+): Promise<Image> {
   const bytes = await inflate(info, signal);
   checkAbort(signal);
   unfilter(info, bytes);
@@ -89,6 +93,7 @@ export async function decode(info: ParsedPng, signal?: PngSignal): Promise<Image
     const opacity = pixel(info, bytes, offset, pixels, index * components);
     if (alpha) alpha[index] = opacity;
   }
+  inspect?.(alpha);
   return {
     metadata: { kind: "png", width, height, components, alpha: !!alpha },
     pixels: await transcode(pixels, pixels.length * 2 + 1024, "CompressionStream", signal),

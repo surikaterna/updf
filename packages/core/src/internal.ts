@@ -15,6 +15,7 @@ export { checkLimit, codePoints, policy } from "./core/policy.js";
 export { array, finite, number, validateDataObject } from "./core/schema.js";
 export { exceeds, MetricSum, sum } from "./measurement/arithmetic.js";
 export type { InlineLine, InlineMetric } from "./measurement/inline.js";
+export type { InlineCursor, InlineCursorOwner, InlineSelection } from "./measurement/inline-cursor.js";
 export type { WorkLedger } from "./measurement/ledger.js";
 export { inputNode, ledger, textOnce, work } from "./measurement/ledger.js";
 export type { InlineLineHeights, LineHeight } from "./measurement/line-height.js";

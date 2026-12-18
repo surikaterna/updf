@@ -7,7 +7,7 @@ import { type RunMetrics, richMetrics } from "./metrics.js";
 import type { ResolvedTextResources as ResolvedFonts } from "./text-resources.js";
 import type { ParagraphDefinition, TextLineMeasurement } from "./types.js";
 import { validateInput } from "./validate.js";
-import { type Atom, atoms, wrap } from "./wrap.js";
+import { type Atom, atoms, wrap, type WrappedLine } from "./wrap.js";
 
 export interface InlineMetric {
   readonly runIndex: number;
@@ -31,6 +31,25 @@ export function measureInline(
   budget: WorkLedger,
   path: string,
 ): readonly InlineLine[] {
+  const input = prepareInlineAtoms(paragraph, visuals, width, autoHeight, fonts, budget, path);
+  const result: InlineLine[] = [];
+  const height = new MetricSum();
+  for (const wrapped of wrap(input, width, paragraph, budget, path)) {
+    const measured = measureInlineLine(wrapped, paragraph, width, autoHeight, fonts, budget, path, height.value);
+    height.add(measured.line.height);
+    result.push(measured);
+  }
+  return Object.freeze(result);
+}
+export function prepareInlineAtoms(
+  paragraph: ParagraphDefinition,
+  visuals: () => readonly InlineMetric[],
+  width: number,
+  autoHeight: boolean | InlineLineHeights,
+  fonts: ResolvedFonts,
+  budget: WorkLedger,
+  path: string,
+): readonly Atom[] {
   if (typeof autoHeight !== "boolean") {
     validateLineHeight(autoHeight.strut, `${path}/lineHeight`);
     for (const [index, value] of (autoHeight.runs ?? []).entries())
@@ -38,6 +57,7 @@ export function measureInline(
   }
   const validation = autoHeight
     ? {
+        __proto__: null,
         ...paragraph,
         lineHeight: paragraph.runs.reduce(
           (height, run) => Math.max(height, run.style?.fontSize ?? paragraph.defaultStyle.fontSize),
@@ -45,29 +65,26 @@ export function measureInline(
         ),
       }
     : paragraph;
-  validateInput({ width, paragraphs: [validation] }, fonts, budget, path);
-  const input = inlineAtoms(paragraph, visuals(), fonts, path);
-  const result: InlineLine[] = [];
-  const height = new MetricSum();
-  for (const wrapped of wrap(input, width, paragraph, budget, path)) {
-    const layout =
-      typeof autoHeight === "boolean" ? undefined : inlineEnvelope(wrapped, paragraph, autoHeight, fonts, path);
-    const measured = line(
-      wrapped,
-      paragraph,
-      0,
-      height.value,
-      width,
-      fonts,
-      budget,
-      path,
-      !!autoHeight,
-      layout,
-    ).publicLine;
-    height.add(measured.height);
-    result.push(nativeLine(measured, width, fonts, path));
-  }
-  return Object.freeze(result);
+  validateInput({ __proto__: null, width, paragraphs: [validation] }, fonts, budget, path);
+  return inlineAtoms(paragraph, visuals(), fonts, path);
+}
+export function measureInlineLine(
+  wrapped: WrappedLine,
+  paragraph: ParagraphDefinition,
+  width: number,
+  height: boolean | InlineLineHeights,
+  fonts: ResolvedFonts,
+  budget: WorkLedger,
+  path: string,
+  top: number,
+): InlineLine {
+  const layout = typeof height === "boolean" ? undefined : inlineEnvelope(wrapped, paragraph, height, fonts, path);
+  return nativeLine(
+    line(wrapped, paragraph, 0, top, width, fonts, budget, path, !!height, layout).publicLine,
+    width,
+    fonts,
+    path,
+  );
 }
 function nativeLine(measured: TextLineMeasurement, width: number, fonts: ResolvedFonts, path: string): InlineLine {
   const nativeHeights: number[] = [];
@@ -116,7 +133,7 @@ function inlineAtoms(
         atomic: true,
       });
     }
-    while (text[cursor]?.runIndex === runIndex) {
+    while (cursor < text.length && text[cursor]!.runIndex === runIndex) {
       const atom = text[cursor++];
       if (atom) result.push(atom);
     }

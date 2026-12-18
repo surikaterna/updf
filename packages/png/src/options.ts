@@ -10,15 +10,23 @@ export interface PreparePngOptions {
   readonly signal?: PngSignal;
 }
 
-export function preparationSignal(options: PreparePngOptions): PngSignal | undefined {
+export function captureOptions(options: PreparePngOptions, extra?: string) {
   if (!options || typeof options !== "object" || ![null, Object.prototype].includes(Object.getPrototypeOf(options)))
     throw new DocumentError("TYPE", "/options", "Expected ordinary PNG preparation options");
+  let signal: PngSignal | undefined;
+  let value: unknown;
   for (const key of Reflect.ownKeys(options)) {
-    const field = Object.getOwnPropertyDescriptor(options, key)!;
-    if (key !== "signal" || !field.enumerable || !("value" in field) || field.value === undefined)
-      throw new DocumentError("TYPE", "/options", "Expected only an own signal data option; omit undefined");
+    const field = Object.getOwnPropertyDescriptor(options, key);
+    if (
+      (key !== "signal" && key !== extra) ||
+      !field?.enumerable ||
+      !Object.hasOwn(field, "value") ||
+      field.value === undefined
+    )
+      throw new DocumentError("TYPE", "/options", "Expected own PNG data options; omit undefined");
+    if (key === "signal") signal = field.value;
+    else value = field.value;
   }
-  const signal = Object.getOwnPropertyDescriptor(options, "signal")?.value as PngSignal | undefined;
   if (
     signal !== undefined &&
     (!signal ||
@@ -28,7 +36,7 @@ export function preparationSignal(options: PreparePngOptions): PngSignal | undef
   )
     throw new DocumentError("TYPE", "/options/signal", "Expected abort signal");
   checkAbort(signal);
-  return signal;
+  return { signal, value };
 }
 
 export function checkAbort(signal?: PngSignal): void {

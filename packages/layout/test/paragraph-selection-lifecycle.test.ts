@@ -49,7 +49,7 @@ test("actual layout failure closes the paragraph selection owner on raw and rich
     module.paragraphFragments = original;
   }
 });
-test("retaining only a closed binding releases rich descriptor callback resources", () => {
+test("retaining only a closed binding releases rich descriptor line resources", () => {
   const producerPath = require.resolve("../dist/cjs/content-producer.js");
   const bindingPath = require.resolve("../dist/cjs/paragraph-fragments.js");
   const child = spawnSync(
@@ -64,10 +64,7 @@ test("retaining only a closed binding releases rich descriptor callback resource
     const lifetime = { active: true }, binding = paragraphFragments(lifetime);
     const weak = (() => {
       const resource = { bytes: new Uint8Array(1024) };
-      contentProducer({ lines: [], height: 0, backgroundCount: () => 0,
-        emissionCounts: () => ({ nodes: 0, text: 0, commands: 0, work: 0 }),
-        paintLine: () => { resource.bytes[0] = 1; return []; }
-      }, 80, false, '/release', binding);
+      contentProducer({ lines: [{ measured: resource, height: 1 }], height: 1 }, 80, false, '/release', binding);
       return new WeakRef(resource);
     })();
     async function collect() { for (let i = 0; i < 12; i++) { await new Promise(setImmediate); global.gc(); } }

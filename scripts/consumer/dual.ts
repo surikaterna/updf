@@ -14,6 +14,7 @@ export async function publicEntries(directory: string, names: readonly string[])
     );
     for (const path of Object.keys(manifest.exports)) {
       if (name === "svg" && path === "./layout" && !names.includes("layout")) continue;
+      if (name === "layout" && path === "./text-flow-png" && !names.includes("png")) continue;
       entries.push(manifest.name + (path === "." ? "" : path.slice(1)));
     }
   }

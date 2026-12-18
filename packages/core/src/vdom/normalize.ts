@@ -222,6 +222,8 @@ function appendRecipe(
     ...(continuation ? { continuation } : {}),
   });
   target.push({ value: recipe, path, children, scope, ...(key === undefined ? {} : { key }) });
-  if (!recipe.opaque && recipe.identity !== walk.deferChildren && "children" in recipe.props)
-    next(recipe.props.children, `${path}/children`, children, recipe.identity);
+  if (!recipe.opaque && recipe.identity !== walk.deferChildren && "children" in recipe.props) {
+    const role = Object.getOwnPropertyDescriptor(recipe, "childRole")?.value;
+    next(recipe.props.children, `${path}/children`, children, role ?? recipe.identity);
+  }
 }

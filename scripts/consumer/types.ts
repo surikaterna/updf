@@ -24,6 +24,7 @@ export async function typeConsumer(
   names: readonly string[],
   bundler = false,
   execute = true,
+  inspect?: (files: string[]) => void,
 ): Promise<void> {
   for (const name of [...names, "text-options.ts", "layout-options.ts"]) {
     await writeFile(join(directory, name), await readFile(join(root, "tests/consumer/types", name)));
@@ -52,7 +53,10 @@ export async function typeConsumer(
     }),
   );
   const tsc = join(root, "node_modules/typescript/bin/tsc");
-  execFileSync(process.execPath, [tsc, "-p", directory], { cwd: directory, stdio: "pipe" });
+  const args = [tsc, "-p", directory];
+  if (inspect) args.push("--listFiles");
+  const output = execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", stdio: "pipe" });
+  inspect?.(output.trim().split(/\r?\n/u));
   if (!execute) return;
   for (const name of names) {
     execFileSync(process.execPath, [join(directory, "out", name.replace(/\.tsx?$/u, ".js"))], {

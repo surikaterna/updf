@@ -62,7 +62,7 @@ export function inlineEnvelope(
         }
       : participant(
           effectiveStyle(paragraph.defaultStyle, paragraph.runs[atom.runIndex]?.style),
-          heights.runs?.[atom.runIndex] ?? heights.strut,
+          heights.runs?.at(atom.runIndex) ?? heights.strut,
           fonts,
           path,
         );
